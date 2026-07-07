@@ -23,7 +23,7 @@ export default defineConfig({
       fileName: 'index',
     },
     cssCodeSplit: false,
-    rollupOptions: {
+    rolldownOptions: {
       external: ['solid-js', 'solid-js/web', 'solid-js/store', '@wti/core'],
       output: {
         globals: {
@@ -40,7 +40,7 @@ export default defineConfig({
       },
     },
     sourcemap: true,
-    minify: 'esbuild',
+    minify: true,
   },
   define: {
     __WTI_VERSION__: JSON.stringify(pkg.version),

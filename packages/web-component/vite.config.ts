@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vite';
@@ -16,8 +16,15 @@ function generateStandaloneHtml(): Plugin {
     name: 'generate-standalone-html',
     closeBundle() {
       const distDir = resolve(__dirname, 'dist');
-      const js = readFileSync(resolve(distDir, 'wti-element.iife.js'), 'utf-8');
-      const css = readFileSync(resolve(distDir, 'wti-element.css'), 'utf-8');
+      const iifePath = resolve(distDir, 'wti-element.iife.js');
+      const cssPath = resolve(distDir, 'wti-element.css');
+
+      if (!existsSync(iifePath) || !existsSync(cssPath)) {
+        return;
+      }
+
+      const js = readFileSync(iifePath, 'utf-8');
+      const css = readFileSync(cssPath, 'utf-8');
 
       // Standalone HTML with everything inlined
       const standaloneHtml = `<!DOCTYPE html>
@@ -72,15 +79,14 @@ export default defineConfig({
       fileName: (format) => `wti-element.${format}.js`,
     },
     cssCodeSplit: false,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        // Bundle everything for standalone use
-        inlineDynamicImports: true,
         assetFileNames: 'wti-element.[ext]',
       },
     },
+    codeSplitting: false,
     sourcemap: true,
-    minify: 'esbuild',
+    minify: true,
   },
   define: {
     'process.env.NODE_ENV': JSON.stringify('production'),

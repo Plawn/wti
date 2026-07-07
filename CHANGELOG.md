@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Upgrade Vite from 7 to 8 (Rolldown-based bundler)
 - Upgrade `glass-ui-solid` from 0.4.5 to 0.6.2
+- Upgrade `vite-plugin-dts` from 4.x to 5.x
 
 ## [0.3.0] - 2026-01-22
 
