@@ -1,6 +1,6 @@
 {
   "name": "@wti/element",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "WTI Web Component - Use WTI with any framework",
   "author": "plawn",
   "license": "Apache-2.0",

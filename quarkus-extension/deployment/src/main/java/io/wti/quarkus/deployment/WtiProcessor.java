@@ -15,7 +15,6 @@ import io.wti.quarkus.runtime.WtiConfig;
 import io.wti.quarkus.runtime.WtiRecorder;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Build steps for WTI Quarkus extension.
@@ -50,7 +49,7 @@ public class WtiProcessor {
             WtiRecorder recorder,
             LaunchModeBuildItem launchMode,
             NonApplicationRootPathBuildItem nonApplicationRootPath,
-            Optional<OpenApiDocumentBuildItem> openApiDocument,
+            List<OpenApiDocumentBuildItem> openApiDocuments,
             BuildProducer<RouteBuildItem> routes) {
 
         // Skip if disabled
@@ -72,8 +71,11 @@ public class WtiProcessor {
         String title = config.title().orElse(null);
         String description = config.description().orElse(null);
 
-        if (openApiDocument.isPresent()) {
-            var openApi = openApiDocument.get().getOpenApiDocument().get();
+        for (OpenApiDocumentBuildItem openApiDocument : openApiDocuments) {
+            if (!openApiDocument.isDefaultDocument()) {
+                continue;
+            }
+            var openApi = openApiDocument.getOpenApiDocument().get();
             if (openApi.getInfo() != null) {
                 if (title == null && openApi.getInfo().getTitle() != null) {
                     title = openApi.getInfo().getTitle();
@@ -82,6 +84,7 @@ public class WtiProcessor {
                     description = openApi.getInfo().getDescription();
                 }
             }
+            break;
         }
 
         // Redirect from base path to index.html
