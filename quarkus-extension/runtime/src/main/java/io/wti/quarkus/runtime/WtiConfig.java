@@ -28,10 +28,14 @@ public interface WtiConfig {
 
     /**
      * The URL to the OpenAPI specification.
-     * Defaults to Quarkus's standard OpenAPI endpoint.
+     * <p>
+     * When not set, it is derived from the Quarkus configuration: {@code quarkus.http.root-path},
+     * {@code quarkus.http.non-application-root-path} and {@code quarkus.smallrye-openapi.path},
+     * and it follows the OpenAPI document onto the management interface when
+     * {@code quarkus.management.enabled} and {@code quarkus.smallrye-openapi.management.enabled}
+     * are both true.
      */
-    @WithDefault("/q/openapi")
-    String specUrl();
+    Optional<String> specUrl();
 
     /**
      * The title to display in the UI.

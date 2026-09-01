@@ -70,8 +70,11 @@ quarkus.wti.enable=true
 # Path where WTI will be served (default: /api-docs)
 quarkus.wti.path=/api-docs
 
-# OpenAPI spec URL (default: /q/openapi)
-quarkus.wti.spec-url=/q/openapi
+# OpenAPI spec URL. Leave unset to derive it from the Quarkus configuration
+# (quarkus.http.root-path, quarkus.http.non-application-root-path and
+# quarkus.smallrye-openapi.path) - usually /q/openapi. Only set it to point the
+# UI at a spec served elsewhere.
+quarkus.wti.spec-url=https://api.example.com/openapi.json
 
 # Custom title for the documentation
 quarkus.wti.title=My API Documentation
@@ -84,6 +87,23 @@ quarkus.wti.locale=en
 
 # Include in production builds (default: false, only dev/test)
 quarkus.wti.always-include=false
+```
+
+## Management interface
+
+When `quarkus.management.enabled=true`, Quarkus publishes the OpenAPI document on the management
+interface (port 9000 by default), because `quarkus.smallrye-openapi.management.enabled` defaults
+to **true**. WTI follows the document there — same behaviour as Swagger UI — so the UI is served
+on the management port and keeps fetching a same-origin spec:
+
+```
+http://localhost:9000/api-docs
+```
+
+To keep both the spec and the UI on the main HTTP port instead:
+
+```properties
+quarkus.smallrye-openapi.management.enabled=false
 ```
 
 ## Accessing the UI
