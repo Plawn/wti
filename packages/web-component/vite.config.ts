@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 import dts from 'vite-plugin-dts';
 import solid from 'vite-plugin-solid';
 
-const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8'));
+const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf-8'));
 
 /**
  * Plugin to generate a single HTML file with inlined JS and CSS
@@ -15,7 +15,7 @@ function generateStandaloneHtml(): Plugin {
   return {
     name: 'generate-standalone-html',
     closeBundle() {
-      const distDir = resolve(__dirname, 'dist');
+      const distDir = resolve(import.meta.dirname, 'dist');
       const iifePath = resolve(distDir, 'wti-element.iife.js');
       const cssPath = resolve(distDir, 'wti-element.css');
 
@@ -73,7 +73,7 @@ export default defineConfig({
   ],
   build: {
     lib: {
-      entry: resolve(__dirname, 'src/index.ts'),
+      entry: resolve(import.meta.dirname, 'src/index.ts'),
       name: 'WTIElement',
       formats: ['es', 'iife'],
       fileName: (format) => `wti-element.${format}.js`,

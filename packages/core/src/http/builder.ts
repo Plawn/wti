@@ -21,6 +21,11 @@ export interface RequestValues {
   headers?: Record<string, string>;
 
   /**
+   * Cookie parameter values
+   */
+  cookies?: Record<string, string>;
+
+  /**
    * Request body
    */
   body?: unknown;
@@ -70,6 +75,11 @@ export function buildRequestConfig(
   const headers: Record<string, string> = {
     ...values.headers,
   };
+
+  const cookieHeader = serializeCookies(values.cookies);
+  if (cookieHeader) {
+    headers.Cookie = headers.Cookie ? `${headers.Cookie}; ${cookieHeader}` : cookieHeader;
+  }
 
   // Add content type if body is present
   if (values.body !== undefined && values.contentType) {
@@ -140,6 +150,16 @@ function joinUrl(base: string, path: string): string {
   return `${baseNormalized}${pathNormalized}`;
 }
 
+function serializeCookies(cookies?: Record<string, string>): string {
+  if (!cookies) {
+    return '';
+  }
+  return Object.entries(cookies)
+    .filter(([, value]) => value !== '')
+    .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
+    .join('; ');
+}
+
 /**
  * Apply authentication to request headers/params
  */
@@ -192,6 +212,7 @@ export function getDefaultValues(operation: Operation): RequestValues {
   const path: Record<string, string> = {};
   const query: Record<string, string> = {};
   const headers: Record<string, string> = {};
+  const cookies: Record<string, string> = {};
 
   for (const param of operation.parameters) {
     const defaultValue = getParamDefaultValue(param);
@@ -207,6 +228,9 @@ export function getDefaultValues(operation: Operation): RequestValues {
         case 'header':
           headers[param.name] = value;
           break;
+        case 'cookie':
+          cookies[param.name] = value;
+          break;
       }
     }
   }
@@ -215,6 +239,7 @@ export function getDefaultValues(operation: Operation): RequestValues {
     path: Object.keys(path).length > 0 ? path : undefined,
     query: Object.keys(query).length > 0 ? query : undefined,
     headers: Object.keys(headers).length > 0 ? headers : undefined,
+    cookies: Object.keys(cookies).length > 0 ? cookies : undefined,
   };
 }
 

@@ -138,6 +138,11 @@ export interface Operation {
   graphqlField?: string;
   /** GraphQL variable types mapping (only for GraphQL operations) */
   graphqlVariableTypes?: Record<string, string>;
+  /**
+   * Default GraphQL response selection. An empty array means the field returns
+   * a scalar or enum and therefore must not have a selection set.
+   */
+  graphqlReturnFields?: string[];
 }
 
 export interface Tag {

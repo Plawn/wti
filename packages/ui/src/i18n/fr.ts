@@ -27,6 +27,8 @@ export const fr: Translations = {
     query: 'Requete',
     path: 'Chemin',
     cookie: 'Cookie',
+    cookieBrowserHint:
+      "Le navigateur ne peut appliquer ces cookies qu'aux APIs de meme origine. Utilisez un proxy de meme origine pour une API externe.",
     noParameters: 'Aucun parametre',
     noRequestBody: 'Pas de corps de requete',
     jsonMode: 'JSON',
@@ -170,5 +172,7 @@ export const fr: Translations = {
     missingProperty: 'Propriete requise manquante : {property}',
     format: 'Doit etre un {format} valide',
     invalidNumber: 'Doit etre un nombre valide',
+    invalidJson: 'Doit etre un JSON valide',
+    fixErrors: "Corrigez les {count} erreur(s) de validation avant l'envoi",
   },
 };

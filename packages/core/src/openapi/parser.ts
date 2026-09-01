@@ -1,3 +1,4 @@
+import { validate as validateOpenApiDocument } from '@scalar/openapi-validator';
 /**
  * OpenAPI specification parser
  * Parses and validates OpenAPI 3.0/3.1 specifications
@@ -364,7 +365,11 @@ export async function parseOpenApi(
   input: OpenApiInput,
   options: ParseOptions = {},
 ): Promise<ParseResult> {
-  const { dereference: shouldDereference = true, baseUrl } = options;
+  const {
+    dereference: shouldDereference = true,
+    validate: shouldValidate = true,
+    baseUrl,
+  } = options;
   const warnings: string[] = [];
 
   let specObject: object;
@@ -385,6 +390,17 @@ export async function parseOpenApi(
 
   try {
     let doc: OpenAPIDocument;
+
+    if (shouldValidate) {
+      const validation = validateOpenApiDocument(specObject as Record<string, unknown>);
+      if (!validation.valid) {
+        const details = validation.errors
+          .slice(0, 5)
+          .map((error) => `${error.path || '/'}: ${error.message}`)
+          .join('; ');
+        throw new Error(`OpenAPI validation failed: ${details || 'invalid document'}`);
+      }
+    }
 
     if (shouldDereference) {
       // Create dereferencing context for async resolution with external ref support

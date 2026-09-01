@@ -25,6 +25,7 @@ export interface Translations {
     query: string;
     path: string;
     cookie: string;
+    cookieBrowserHint: string;
     noParameters: string;
     noRequestBody: string;
     jsonMode: string;
@@ -167,6 +168,8 @@ export interface Translations {
     missingProperty: string;
     format: string;
     invalidNumber: string;
+    invalidJson: string;
+    fixErrors: string;
   };
 }
 

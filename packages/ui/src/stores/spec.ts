@@ -59,6 +59,7 @@ function getDefaultServerVariables(server: Server | null): Record<string, string
 
 export function createSpecStore() {
   const [state, setState] = createStore<SpecState>(initialState);
+  let loadGeneration = 0;
 
   // Memoized Fuse.js instance - shared across all components using this store
   const fuse = createMemo(() => {
@@ -75,8 +76,12 @@ export function createSpecStore() {
         spec,
         loading: false,
         error: null,
+        selectedOperation: null,
         selectedServer: firstServer,
         serverVariables: getDefaultServerVariables(firstServer),
+        searchQuery: '',
+        expandedTags: new Set(),
+        grpcMetadata: null,
       });
       // Expand all tags by default
       actions.expandAllTags();
@@ -188,14 +193,20 @@ export function createSpecStore() {
     },
 
     async loadSpec(input: SpecInput) {
+      const generation = ++loadGeneration;
       setState({ loading: true, error: null });
       try {
         if (input.type === 'openapi') {
           const result = await parseOpenApi(input);
+          if (generation !== loadGeneration) {
+            return;
+          }
           actions.setSpec(result.spec);
-          setState({ grpcMetadata: null });
         } else if (input.type === 'grpc') {
           const result = await loadGrpcSpec(input.endpoint);
+          if (generation !== loadGeneration) {
+            return;
+          }
           actions.setSpec(result.spec);
           setState({
             grpcMetadata: {
@@ -207,10 +218,15 @@ export function createSpecStore() {
           const result = await loadGraphqlSpec(input.endpoint, {
             headers: input.headers,
           });
+          if (generation !== loadGeneration) {
+            return;
+          }
           actions.setSpec(result.spec);
-          setState({ grpcMetadata: null });
         }
       } catch (err) {
+        if (generation !== loadGeneration) {
+          return;
+        }
         setState({
           error: err instanceof Error ? err.message : 'Failed to load spec',
           loading: false,

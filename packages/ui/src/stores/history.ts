@@ -5,7 +5,7 @@
  * Uses @wti/history for generic history management with a SolidJS reactive wrapper.
  */
 
-import type { RequestConfig, RequestValues, ResponseData } from '@wti/core';
+import type { AuthConfig, RequestConfig, RequestValues, ResponseData } from '@wti/core';
 import { type BaseHistoryEntry, HistoryManager, createIndexedDBStorage } from '@wti/history';
 import { createSignal, onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -28,6 +28,102 @@ export interface HistoryState {
   entries: HistoryEntry[];
 }
 
+export type HistoryRetentionMode = 'metadata' | 'full';
+
+export interface CreateHistoryStoreOptions {
+  /**
+   * `metadata` omits request and response bodies. `full` keeps them, but still
+   * redacts authentication material. Full retention must be explicitly enabled.
+   */
+  retention?: HistoryRetentionMode;
+}
+
+const REDACTED_VALUE = '[REDACTED]';
+const SENSITIVE_HEADER_NAME = /authorization|cookie|token|api[-_]?key|secret|password/i;
+
+function redactRecord(
+  values: Record<string, string> | undefined,
+  sensitiveNames: Set<string>,
+): Record<string, string> | undefined {
+  if (!values) {
+    return undefined;
+  }
+
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [
+      name,
+      sensitiveNames.has(name.toLowerCase()) || SENSITIVE_HEADER_NAME.test(name)
+        ? REDACTED_VALUE
+        : value,
+    ]),
+  );
+}
+
+function redactAll(values: Record<string, string> | undefined): Record<string, string> | undefined {
+  if (!values) {
+    return undefined;
+  }
+  return Object.fromEntries(Object.keys(values).map((name) => [name, REDACTED_VALUE]));
+}
+
+/**
+ * Remove credentials from history and omit bodies unless full retention was
+ * explicitly requested by the embedding application.
+ */
+export function sanitizeHistoryEntry(
+  entry: Omit<HistoryEntry, 'id' | 'timestamp'>,
+  auth?: AuthConfig,
+  retention: HistoryRetentionMode = 'metadata',
+): Omit<HistoryEntry, 'id' | 'timestamp'> {
+  const sensitiveHeaders = new Set<string>([
+    'authorization',
+    'proxy-authorization',
+    'cookie',
+    'set-cookie',
+  ]);
+  const sensitiveQueryParams = new Set<string>();
+
+  if (auth?.type === 'apiKey') {
+    if (auth.in === 'header') {
+      sensitiveHeaders.add(auth.name.toLowerCase());
+    } else if (auth.in === 'query') {
+      sensitiveQueryParams.add(auth.name.toLowerCase());
+    }
+  }
+
+  const keepBodies = retention === 'full';
+  const requestValues = entry.requestValues
+    ? {
+        ...entry.requestValues,
+        query: redactRecord(entry.requestValues.query, sensitiveQueryParams),
+        headers: redactRecord(entry.requestValues.headers, sensitiveHeaders),
+        // Cookie parameters are credentials by nature, regardless of their name.
+        cookies: redactAll(entry.requestValues.cookies),
+        body: keepBodies ? entry.requestValues.body : undefined,
+      }
+    : undefined;
+  const response = entry.response
+    ? {
+        ...entry.response,
+        headers: redactRecord(entry.response.headers, sensitiveHeaders) || {},
+        body: keepBodies ? entry.response.body : undefined,
+        bodyText: keepBodies ? entry.response.bodyText : '',
+      }
+    : undefined;
+
+  return {
+    ...entry,
+    request: {
+      ...entry.request,
+      headers: redactRecord(entry.request.headers, sensitiveHeaders),
+      params: redactRecord(entry.request.params, sensitiveQueryParams),
+      body: keepBodies ? entry.request.body : undefined,
+    },
+    requestValues,
+    response,
+  };
+}
+
 export interface HistoryStore {
   state: HistoryState;
   actions: {
@@ -36,7 +132,7 @@ export interface HistoryStore {
     /** Load more entries (pagination) */
     loadMore: () => Promise<void>;
     /** Add a new entry to history */
-    addEntry: (entry: Omit<HistoryEntry, 'id' | 'timestamp'>) => Promise<string>;
+    addEntry: (entry: Omit<HistoryEntry, 'id' | 'timestamp'>, auth?: AuthConfig) => Promise<string>;
     /** Update an existing entry (e.g., add response) */
     updateEntry: (
       id: string,
@@ -99,7 +195,8 @@ const wtiStorage = createIndexedDBStorage({
 /**
  * Create the history store with SolidJS reactivity
  */
-export function createHistoryStore(): HistoryStore {
+export function createHistoryStore(options: CreateHistoryStoreOptions = {}): HistoryStore {
+  const retention = options.retention ?? 'metadata';
   // Create the generic history manager
   const manager = new HistoryManager<HistoryEntry>({
     storage: wtiStorage,
@@ -118,6 +215,57 @@ export function createHistoryStore(): HistoryStore {
   const [loading, setLoading] = createSignal(false);
   const [hasMore, setHasMore] = createSignal(true);
   const [totalCount, setTotalCount] = createSignal(0);
+
+  const sanitizePersistedEntry = (entry: HistoryEntry): HistoryEntry => {
+    const { id, timestamp, ...entryData } = entry;
+    return {
+      ...sanitizeHistoryEntry(entryData, undefined, retention),
+      id,
+      timestamp,
+    };
+  };
+
+  const init = async (): Promise<void> => {
+    if (!manager.getState().initialized) {
+      // Rewrite legacy entries before exposing them, removing credentials and
+      // bodies according to the current retention policy.
+      const storedEntries = await wtiStorage.getAll<HistoryEntry>('history');
+      for (const entry of storedEntries) {
+        if (validateHistoryEntry(entry)) {
+          await wtiStorage.set('history', entry.id, sanitizePersistedEntry(entry));
+        }
+      }
+    }
+    await manager.init();
+  };
+
+  const updateEntry = async (
+    id: string,
+    update: Partial<Omit<HistoryEntry, 'id' | 'timestamp'>>,
+  ): Promise<void> => {
+    const existing = manager.get(id) ?? (await wtiStorage.get<HistoryEntry>('history', id));
+    if (!existing) {
+      return;
+    }
+    const sanitized = sanitizePersistedEntry({ ...existing, ...update });
+    const { id: _id, timestamp: _timestamp, ...entryData } = sanitized;
+    await manager.update(id, entryData);
+  };
+
+  const importHistory = async (json: string): Promise<boolean> => {
+    try {
+      const parsed = JSON.parse(json);
+      if (!Array.isArray(parsed)) {
+        return false;
+      }
+      const sanitized = parsed.map((entry) =>
+        validateHistoryEntry(entry) ? sanitizePersistedEntry(entry) : entry,
+      );
+      return manager.importFromJson(JSON.stringify(sanitized));
+    } catch {
+      return false;
+    }
+  };
 
   // Subscribe to manager state changes
   const unsubscribe = manager.subscribe((managerState) => {
@@ -139,15 +287,15 @@ export function createHistoryStore(): HistoryStore {
   return {
     state,
     actions: {
-      init: () => manager.init(),
+      init,
       loadMore: () => manager.loadMore(),
-      addEntry: (entry) => manager.add(entry),
-      updateEntry: (id, update) => manager.update(id, update),
+      addEntry: (entry, auth) => manager.add(sanitizeHistoryEntry(entry, auth, retention)),
+      updateEntry,
       removeEntry: (id) => manager.remove(id),
       clearHistory: () => manager.clear(),
       getEntry: (id) => manager.get(id),
       exportHistory: () => manager.exportAll(),
-      importHistory: (json) => manager.importFromJson(json),
+      importHistory,
       isLoading: loading,
       hasMore,
       getTotalCount: totalCount,

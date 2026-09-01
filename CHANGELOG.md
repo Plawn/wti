@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2] - 2026-09-01
+
+### Fixed
+
+- Ship the `@wti/ui` stylesheet in the published package
+- Keep authentication credentials session-only and redact persisted history
+- Generate valid GraphQL selections and multipart request bodies
+- Enforce OpenAPI and request validation
+- Reset stale specification state and ignore racing loads
+- Support OpenAPI cookie parameters with explicit browser-origin handling
+- Escape Quarkus-generated HTML and JavaScript configuration values
+
+### Changed
+
+- Upgrade vulnerable dependencies; dependency audit now reports no vulnerabilities
+- Align all project licensing metadata and documentation with Apache-2.0
+- Bump the Quarkus extension to 1.4.1
+
 ## [0.3.1] - 2026-07-07
 
 ### Fixed

@@ -86,8 +86,7 @@ export function buildGraphqlQuery(
   );
 
   if (activeVars.length === 0) {
-    const fields = returnFields?.join('\n    ') || '__typename';
-    return `${operationType} {\n  ${fieldName} {\n    ${fields}\n  }\n}`;
+    return `${operationType} {\n  ${fieldName}${buildSelectionSet(returnFields)}\n}`;
   }
 
   // Build variable declarations for query header
@@ -101,9 +100,15 @@ export function buildGraphqlQuery(
   // Build field arguments using variable references
   const fieldArgs = activeVars.map(([name]) => `${name}: $${name}`).join(', ');
 
-  const fields = returnFields?.join('\n    ') || '__typename';
+  return `${operationType}(${varDeclarations}) {\n  ${fieldName}(${fieldArgs})${buildSelectionSet(returnFields)}\n}`;
+}
 
-  return `${operationType}(${varDeclarations}) {\n  ${fieldName}(${fieldArgs}) {\n    ${fields}\n  }\n}`;
+function buildSelectionSet(returnFields?: string[]): string {
+  const fields = returnFields ?? ['__typename'];
+  if (fields.length === 0) {
+    return '';
+  }
+  return ` {\n    ${fields.join('\n    ')}\n  }`;
 }
 
 /**

@@ -59,7 +59,11 @@ public class WtiRecorder {
     private String generateIndexHtml(String specUrl, String title, String description, String theme, String locale, String baseUrl) {
         String displayTitle = title != null ? title : "API Documentation";
         String displayDescription = description != null ? description : "Interactive API documentation";
-        String darkClass = "dark".equals(theme) ? "dark" : "";
+        String safeTheme = "light".equals(theme) || "dark".equals(theme) || "system".equals(theme)
+                ? theme
+                : "system";
+        String safeLocale = "en".equals(locale) || "fr".equals(locale) ? locale : "en";
+        String darkClass = "dark".equals(safeTheme) ? "dark" : "";
 
         return """
 <!DOCTYPE html>
@@ -114,7 +118,7 @@ public class WtiRecorder {
 </body>
 </html>
 """.formatted(
-                locale, darkClass,
+                escapeHtml(safeLocale), darkClass,
                 escapeHtml(displayTitle),
                 escapeHtml(displayDescription),
                 escapeHtml(baseUrl),
@@ -122,9 +126,22 @@ public class WtiRecorder {
                 escapeHtml(displayDescription),
                 escapeHtml(displayTitle),
                 escapeHtml(displayDescription),
-                theme,
-                specUrl, locale
+                escapeJavaScriptString(safeTheme),
+                escapeHtml(specUrl), escapeHtml(safeLocale)
         );
+    }
+
+    private String escapeJavaScriptString(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text
+                .replace("\\", "\\\\")
+                .replace("'", "\\'")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n")
+                .replace("<", "\\u003c")
+                .replace(">", "\\u003e");
     }
 
     private String escapeHtml(String text) {

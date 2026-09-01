@@ -10,7 +10,13 @@ import { AppErrorBoundary, ErrorScreen, ErrorToast, LoadingScreen } from './comp
 import { ThemeProvider, useTheme } from './context';
 import type { Locale } from './i18n';
 import { I18nProvider } from './i18n';
-import { type HistoryEntry, createAuthStore, createHistoryStore, createSpecStore } from './stores';
+import {
+  type HistoryEntry,
+  type HistoryRetentionMode,
+  createAuthStore,
+  createHistoryStore,
+  createSpecStore,
+} from './stores';
 import type { Theme } from './types';
 import { getParamsFromUrl } from './utils/url';
 
@@ -22,6 +28,11 @@ export interface WTIProps {
   theme?: Theme;
   locale?: Locale;
   className?: string;
+  /**
+   * History stores metadata only by default. Set to `full` to explicitly retain
+   * request and response bodies in IndexedDB.
+   */
+  historyRetention?: HistoryRetentionMode;
 }
 
 export function WTI(props: WTIProps) {
@@ -29,18 +40,26 @@ export function WTI(props: WTIProps) {
     <ThemeProvider initialTheme={props.theme}>
       <I18nProvider locale={props.locale ?? 'en'}>
         <AppErrorBoundary>
-          <WTIContent className={props.className} spec={props.spec} />
+          <WTIContent
+            className={props.className}
+            spec={props.spec}
+            historyRetention={props.historyRetention}
+          />
         </AppErrorBoundary>
       </I18nProvider>
     </ThemeProvider>
   );
 }
 
-function WTIContent(props: { className?: string; spec?: SpecInput }) {
+function WTIContent(props: {
+  className?: string;
+  spec?: SpecInput;
+  historyRetention?: HistoryRetentionMode;
+}) {
   const { theme } = useTheme();
   const store = createSpecStore();
   const authStore = createAuthStore();
-  const historyStore = createHistoryStore();
+  const historyStore = createHistoryStore({ retention: props.historyRetention });
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [replayValues, setReplayValues] = createSignal<RequestValues | undefined>(undefined);
 

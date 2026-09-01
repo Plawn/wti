@@ -46,6 +46,30 @@ const initialState: AuthStoreState = {
   activeScheme: null,
 };
 
+/**
+ * Authentication credentials are deliberately session-only. Only non-secret
+ * OpenID client metadata is persisted so a previous version cannot leave
+ * bearer tokens, passwords, refresh tokens, or client secrets in IndexedDB.
+ */
+export function getPersistedAuthState(state: AuthStoreState): AuthStoreState {
+  const configs: Record<string, AuthConfig> = {};
+  for (const [name, config] of Object.entries(state.configs)) {
+    if (config?.type === 'openid') {
+      configs[name] = {
+        type: 'openid',
+        issuerUrl: config.issuerUrl,
+        clientId: config.clientId,
+        scopes: config.scopes,
+      };
+    }
+  }
+
+  return {
+    configs,
+    activeScheme: null,
+  };
+}
+
 export function createAuthStore() {
   const [state, setState] = createStore<AuthStoreState>(initialState);
   const [loading, setLoading] = createSignal(false);
@@ -59,10 +83,7 @@ export function createAuthStore() {
   const persist = async () => {
     // Use unwrap to get plain object from SolidJS store proxy (required for IndexedDB serialization)
     const rawState = unwrap(state);
-    await storage.set(STORAGE_STORE, STORAGE_KEY, {
-      configs: rawState.configs,
-      activeScheme: rawState.activeScheme,
-    });
+    await storage.set(STORAGE_STORE, STORAGE_KEY, getPersistedAuthState(rawState));
   };
 
   const actions = {
@@ -78,10 +99,13 @@ export function createAuthStore() {
       try {
         const stored = await storage.get<AuthStoreState>(STORAGE_STORE, STORAGE_KEY);
         if (stored) {
-          setState({
+          const sanitized = getPersistedAuthState({
             configs: stored.configs || {},
             activeScheme: stored.activeScheme || null,
           });
+          setState(sanitized);
+          // Overwrite legacy records that may still contain credentials.
+          await storage.set(STORAGE_STORE, STORAGE_KEY, sanitized);
         }
       } catch (error) {
         console.warn('Failed to load auth state from storage:', error);

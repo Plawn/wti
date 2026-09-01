@@ -4,7 +4,7 @@ import { defineConfig } from 'vite';
 import solid from 'vite-plugin-solid';
 
 const uiPkg = JSON.parse(
-  readFileSync(resolve(__dirname, '../../packages/ui/package.json'), 'utf-8'),
+  readFileSync(resolve(import.meta.dirname, '../../packages/ui/package.json'), 'utf-8'),
 );
 
 export default defineConfig({
@@ -20,11 +20,17 @@ export default defineConfig({
       // CSS exports FIRST (more specific paths must come before less specific)
       {
         find: '@wti/ui/styles.css',
-        replacement: resolve(__dirname, '../../packages/ui/src/styles/global.css'),
+        replacement: resolve(import.meta.dirname, '../../packages/ui/src/styles/global.css'),
       },
       // Package main entries AFTER
-      { find: '@wti/ui', replacement: resolve(__dirname, '../../packages/ui/src/index.tsx') },
-      { find: '@wti/core', replacement: resolve(__dirname, '../../packages/core/src/index.ts') },
+      {
+        find: '@wti/ui',
+        replacement: resolve(import.meta.dirname, '../../packages/ui/src/index.tsx'),
+      },
+      {
+        find: '@wti/core',
+        replacement: resolve(import.meta.dirname, '../../packages/core/src/index.ts'),
+      },
     ],
   },
 });

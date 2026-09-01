@@ -1,4 +1,5 @@
 import type {
+  AuthConfig,
   CodeGenRequest,
   Operation,
   Parameter,
@@ -139,6 +140,7 @@ export const OperationPanel: Component<OperationPanelProps> = (props) => {
         const opType = props.operation.graphqlOperation || 'query';
         const fieldName = props.operation.graphqlField || props.operation.id;
         const variableTypes = props.operation.graphqlVariableTypes;
+        const returnFields = props.operation.graphqlReturnFields;
 
         // Parse variables from body
         let variables: Record<string, unknown> = {};
@@ -152,7 +154,7 @@ export const OperationPanel: Component<OperationPanelProps> = (props) => {
         }
 
         // Build GraphQL query with proper variable syntax and types
-        const query = buildGraphqlQuery(opType, fieldName, variables, variableTypes);
+        const query = buildGraphqlQuery(opType, fieldName, variables, variableTypes, returnFields);
 
         const headers: Record<string, string> = {};
         for (const [key, value] of Object.entries(form.headerParams())) {
@@ -188,14 +190,25 @@ export const OperationPanel: Component<OperationPanelProps> = (props) => {
   });
 
   const handleSend = async () => {
+    if (!form.isValid()) {
+      const validationErrors = form.validationErrors();
+      setError(
+        validationErrors.some((message) => message.includes('invalid JSON'))
+          ? t('validation.invalidJson')
+          : t('validation.fixErrors', { count: validationErrors.length }),
+      );
+      return;
+    }
+
     setLoading(true);
     setError(null);
     setResponse(null);
 
     let config: RequestConfig | null = null;
+    let auth: AuthConfig | undefined;
 
     try {
-      const auth = await props.authStore?.actions.getActiveAuthWithAutoRefresh();
+      auth = await props.authStore?.actions.getActiveAuthWithAutoRefresh();
       config = buildRequestConfig(props.operation, form.getRequestValues(), {
         server: props.server,
         serverVariables: props.serverVariables,
@@ -252,6 +265,7 @@ export const OperationPanel: Component<OperationPanelProps> = (props) => {
         const opType = props.operation.graphqlOperation || 'query';
         const fieldName = props.operation.graphqlField || props.operation.id;
         const variableTypes = props.operation.graphqlVariableTypes;
+        const returnFields = props.operation.graphqlReturnFields;
 
         // Parse variables from body
         let variables: Record<string, unknown> = {};
@@ -260,7 +274,7 @@ export const OperationPanel: Component<OperationPanelProps> = (props) => {
         }
 
         // Build GraphQL query with proper types
-        const query = buildGraphqlQuery(opType, fieldName, variables, variableTypes);
+        const query = buildGraphqlQuery(opType, fieldName, variables, variableTypes, returnFields);
 
         result = await executeGraphqlRequest(
           props.server.url,
@@ -278,27 +292,33 @@ export const OperationPanel: Component<OperationPanelProps> = (props) => {
 
       setResponse(result);
 
-      props.historyStore?.actions.addEntry({
-        operationId: props.operation.id,
-        operationPath: props.operation.path,
-        operationMethod: props.operation.method,
-        request: config,
-        requestValues: form.getRequestValues(),
-        response: result,
-      });
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Request failed';
-      setError(errorMessage);
-
-      if (config) {
-        props.historyStore?.actions.addEntry({
+      props.historyStore?.actions.addEntry(
+        {
           operationId: props.operation.id,
           operationPath: props.operation.path,
           operationMethod: props.operation.method,
           request: config,
           requestValues: form.getRequestValues(),
-          error: errorMessage,
-        });
+          response: result,
+        },
+        auth,
+      );
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : 'Request failed';
+      setError(errorMessage);
+
+      if (config) {
+        props.historyStore?.actions.addEntry(
+          {
+            operationId: props.operation.id,
+            operationPath: props.operation.path,
+            operationMethod: props.operation.method,
+            request: config,
+            requestValues: form.getRequestValues(),
+            error: errorMessage,
+          },
+          auth,
+        );
       }
     } finally {
       setLoading(false);
@@ -340,6 +360,20 @@ export const OperationPanel: Component<OperationPanelProps> = (props) => {
                 />
               )}
             </For>
+            <For each={paramsByLocation().cookie}>
+              {(param) => (
+                <ParameterInput
+                  param={param}
+                  value={form.cookieParams()[param.name] || ''}
+                  onChange={(v) => form.setCookieParams((p) => ({ ...p, [param.name]: v }))}
+                />
+              )}
+            </For>
+            <Show when={paramsByLocation().cookie.length > 0}>
+              <p class="px-3 text-xs text-amber-700 dark:text-amber-400">
+                {t('operations.cookieBrowserHint')}
+              </p>
+            </Show>
           </div>
         </Section>
       </Show>

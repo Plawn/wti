@@ -27,6 +27,8 @@ export const en: Translations = {
     query: 'Query',
     path: 'Path',
     cookie: 'Cookie',
+    cookieBrowserHint:
+      'Browsers can apply entered cookies only to same-origin APIs. Use a same-origin proxy for cross-origin cookies.',
     noParameters: 'No parameters',
     noRequestBody: 'No request body',
     jsonMode: 'JSON',
@@ -170,5 +172,7 @@ export const en: Translations = {
     missingProperty: 'Missing required property: {property}',
     format: 'Must be a valid {format}',
     invalidNumber: 'Must be a valid number',
+    invalidJson: 'Must be valid JSON',
+    fixErrors: 'Fix the {count} validation error(s) before sending',
   },
 };

@@ -12,16 +12,16 @@
   },
   "dependencies": {
     "@wti/ui": "workspace:*",
-    "solid-js": "^1.9.3"
+    "solid-js": "^1.9.15"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.18",
     "@types/bun": "^1.1.14",
     "autoprefixer": "10.4.23",
-    "postcss": "8.5.6",
+    "postcss": "8.5.26",
     "tailwindcss": "4.1.18",
     "typescript": "^5.7.2",
-    "vite": "^8.0.0",
-    "vite-plugin-solid": "^2.11.12"
+    "vite": "^8.2.2",
+    "vite-plugin-solid": "^2.11.14"
   }
 }

@@ -83,6 +83,7 @@ function fieldToOperation(
   types: Map<string, GraphqlType>,
 ): Operation {
   const tag = operationType === 'query' ? 'Query' : 'Mutation';
+  const graphqlReturnFields = getDefaultReturnFields(field.type, types);
 
   // For GraphQL, we don't use parameters - everything goes in the request body as variables
   // This avoids duplication in the UI
@@ -92,10 +93,12 @@ function fieldToOperation(
   const graphqlVariableTypes: Record<string, string> = {};
 
   // Build request body schema from args
+  const requestBodyProperties: Record<string, Schema> = {};
+  const requiredRequestFields: string[] = [];
   const requestBodySchema: Schema = {
     type: 'object',
-    properties: {},
-    required: [],
+    properties: requestBodyProperties,
+    required: requiredRequestFields,
   };
   for (const arg of field.args) {
     const argSchema = typeRefToSchema(arg.type, types);
@@ -103,16 +106,16 @@ function fieldToOperation(
     if (arg.description) {
       argSchema.description = arg.description;
     }
-    requestBodySchema.properties![arg.name] = argSchema;
+    requestBodyProperties[arg.name] = argSchema;
     if (isNonNull(arg.type)) {
-      (requestBodySchema.required as string[]).push(arg.name);
+      requiredRequestFields.push(arg.name);
     }
     // Store the original GraphQL type for query generation
     graphqlVariableTypes[arg.name] = typeRefToGraphqlType(arg.type);
   }
 
   // Clean up required array if empty
-  if ((requestBodySchema.required as string[]).length === 0) {
+  if (requiredRequestFields.length === 0) {
     requestBodySchema.required = undefined;
   }
 
@@ -167,7 +170,50 @@ function fieldToOperation(
     graphqlOperation: operationType,
     graphqlField: field.name,
     graphqlVariableTypes,
+    graphqlReturnFields,
   };
+}
+
+/**
+ * Build a valid, useful default selection for a GraphQL field. Scalar and enum
+ * fields must not have a selection set; object-like fields select leaf fields
+ * that can be queried without mandatory arguments.
+ */
+function getDefaultReturnFields(
+  typeRef: GraphqlTypeRef,
+  types: Map<string, GraphqlType>,
+): string[] {
+  const namedType = unwrapTypeRef(typeRef);
+  if (namedType.kind === 'SCALAR' || namedType.kind === 'ENUM') {
+    return [];
+  }
+
+  if (!namedType.name) {
+    return ['__typename'];
+  }
+
+  const type = types.get(namedType.name);
+  if (!type?.fields) {
+    return ['__typename'];
+  }
+
+  const leafFields = type.fields
+    .filter((candidate) => !candidate.args.some((arg) => isNonNull(arg.type)))
+    .filter((candidate) => {
+      const returnType = unwrapTypeRef(candidate.type);
+      return returnType.kind === 'SCALAR' || returnType.kind === 'ENUM';
+    })
+    .map((candidate) => candidate.name);
+
+  return leafFields.length > 0 ? leafFields : ['__typename'];
+}
+
+function unwrapTypeRef(typeRef: GraphqlTypeRef): GraphqlTypeRef {
+  let current = typeRef;
+  while ((current.kind === 'NON_NULL' || current.kind === 'LIST') && current.ofType) {
+    current = current.ofType;
+  }
+  return current;
 }
 
 /**

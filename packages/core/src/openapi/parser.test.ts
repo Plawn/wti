@@ -2,6 +2,29 @@ import { describe, expect, it } from 'bun:test';
 import { parseOpenApi } from './parser';
 
 describe('parseOpenApi', () => {
+  describe('validation', () => {
+    const invalidSpec = {
+      openapi: '3.0.0',
+      info: { title: 'Invalid', version: '1.0.0' },
+      paths: 'not-an-object',
+    };
+
+    it('rejects documents that do not match the OpenAPI schema by default', async () => {
+      await expect(parseOpenApi({ type: 'openapi', spec: invalidSpec })).rejects.toThrow(
+        'OpenAPI validation failed: /paths: type must be object',
+      );
+    });
+
+    it('allows callers to explicitly disable schema validation', async () => {
+      const result = await parseOpenApi(
+        { type: 'openapi', spec: invalidSpec },
+        { validate: false, dereference: false },
+      );
+
+      expect(result.spec.operations).toHaveLength(0);
+    });
+  });
+
   describe('dereference', () => {
     it('should handle specs with many shared refs without hanging', async () => {
       // This test ensures we don't regress on the O(n²) bug where

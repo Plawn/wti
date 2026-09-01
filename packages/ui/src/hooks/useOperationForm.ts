@@ -1,5 +1,10 @@
 import type { Operation, RequestValues, Schema } from '@wti/core';
-import { getDefaultValues, getPreferredContentType } from '@wti/core';
+import {
+  getDefaultValues,
+  getPreferredContentType,
+  validateParameterValue,
+  validateSchema,
+} from '@wti/core';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { generateSchemaExample } from '../components/Operation/schemaUtils';
 import { parseJson } from '../utils';
@@ -15,6 +20,7 @@ export interface UseOperationFormReturn {
   pathParams: Accessor<Record<string, string>>;
   queryParams: Accessor<Record<string, string>>;
   headerParams: Accessor<Record<string, string>>;
+  cookieParams: Accessor<Record<string, string>>;
   body: Accessor<string>;
   bodyMode: Accessor<'json' | 'form'>;
   bodyFormData: Accessor<Record<string, unknown>>;
@@ -29,6 +35,9 @@ export interface UseOperationFormReturn {
   setHeaderParams: (
     update: Record<string, string> | ((prev: Record<string, string>) => Record<string, string>),
   ) => void;
+  setCookieParams: (
+    update: Record<string, string> | ((prev: Record<string, string>) => Record<string, string>),
+  ) => void;
   setBody: (value: string) => void;
   setBodyFormData: (
     update: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>),
@@ -39,6 +48,8 @@ export interface UseOperationFormReturn {
   bodySchema: Accessor<Schema | null>;
   canUseFormMode: Accessor<boolean>;
   hasRequestBody: Accessor<boolean>;
+  isValid: Accessor<boolean>;
+  validationErrors: Accessor<string[]>;
 
   // Actions
   getRequestValues: () => RequestValues;
@@ -53,6 +64,7 @@ export function useOperationForm(options: UseOperationFormOptions): UseOperation
   const [pathParams, setPathParams] = createSignal<Record<string, string>>({});
   const [queryParams, setQueryParams] = createSignal<Record<string, string>>({});
   const [headerParams, setHeaderParams] = createSignal<Record<string, string>>({});
+  const [cookieParams, setCookieParams] = createSignal<Record<string, string>>({});
   const [body, setBody] = createSignal<string>('');
   const [bodyMode, setBodyMode] = createSignal<'json' | 'form'>('form');
   const [bodyFormData, setBodyFormData] = createSignal<Record<string, unknown>>({});
@@ -91,6 +103,65 @@ export function useOperationForm(options: UseOperationFormOptions): UseOperation
     return false;
   });
 
+  const getParameterValue = (location: string, name: string): string => {
+    switch (location) {
+      case 'path':
+        return pathParams()[name] || '';
+      case 'query':
+        return queryParams()[name] || '';
+      case 'header':
+        return headerParams()[name] || '';
+      case 'cookie':
+        return cookieParams()[name] || '';
+      default:
+        return '';
+    }
+  };
+
+  const validationErrors = createMemo(() => {
+    const errors: string[] = [];
+    for (const parameter of operation().parameters) {
+      const result = validateParameterValue(
+        getParameterValue(parameter.in, parameter.name),
+        parameter.schema,
+        parameter.required,
+      );
+      for (const error of result.errors) {
+        errors.push(`${parameter.name}: ${error.message}`);
+      }
+    }
+
+    if (hasRequestBody()) {
+      let bodyData: unknown;
+      if (bodyMode() === 'json') {
+        const rawBody = body().trim();
+        if (rawBody) {
+          try {
+            bodyData = JSON.parse(rawBody);
+          } catch {
+            errors.push('Request body: invalid JSON');
+            return errors;
+          }
+        }
+      } else {
+        bodyData = bodyFormData();
+      }
+
+      if (operation().requestBody?.required && bodyData === undefined) {
+        errors.push('Request body: this field is required');
+      } else if (bodyData !== undefined && bodySchema()) {
+        const result = validateSchema(bodyData, bodySchema() as Schema);
+        for (const error of result.errors) {
+          errors.push(`Request body${error.path}: ${error.message}`);
+        }
+      }
+    }
+
+    return errors;
+  });
+
+  const isValid = createMemo(() => validationErrors().length === 0);
+
   // Helper to get body data based on current mode
   const getBodyData = (): unknown => {
     if (bodyMode() === 'form') {
@@ -104,6 +175,7 @@ export function useOperationForm(options: UseOperationFormOptions): UseOperation
     path: pathParams(),
     query: queryParams(),
     headers: headerParams(),
+    cookies: cookieParams(),
     body: getBodyData(),
     contentType: contentType(),
   });
@@ -139,6 +211,9 @@ export function useOperationForm(options: UseOperationFormOptions): UseOperation
       if (replayValues.headers) {
         setHeaderParams(replayValues.headers);
       }
+      if (replayValues.cookies) {
+        setCookieParams(replayValues.cookies);
+      }
       if (replayValues.body !== undefined) {
         const bodyData = replayValues.body;
         if (typeof bodyData === 'object' && bodyData !== null) {
@@ -161,6 +236,9 @@ export function useOperationForm(options: UseOperationFormOptions): UseOperation
     }
     if (defaults.headers) {
       setHeaderParams(defaults.headers);
+    }
+    if (defaults.cookies) {
+      setCookieParams(defaults.cookies);
     }
 
     const ct = contentType();
@@ -194,6 +272,7 @@ export function useOperationForm(options: UseOperationFormOptions): UseOperation
     pathParams,
     queryParams,
     headerParams,
+    cookieParams,
     body,
     bodyMode,
     bodyFormData,
@@ -202,6 +281,7 @@ export function useOperationForm(options: UseOperationFormOptions): UseOperation
     setPathParams,
     setQueryParams,
     setHeaderParams,
+    setCookieParams,
     setBody,
     setBodyFormData,
 
@@ -210,6 +290,8 @@ export function useOperationForm(options: UseOperationFormOptions): UseOperation
     bodySchema,
     canUseFormMode,
     hasRequestBody,
+    isValid,
+    validationErrors,
 
     // Actions
     getRequestValues,

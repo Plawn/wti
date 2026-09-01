@@ -41,14 +41,28 @@ export async function executeRequest(
   try {
     // GET and HEAD requests cannot have a body per the Fetch specification
     const canHaveBody = config.method !== 'GET' && config.method !== 'HEAD';
+    const serializedBody =
+      canHaveBody && config.body !== undefined
+        ? serializeBody(config.body, config.headers)
+        : undefined;
+    const requestHeaders = { ...config.headers };
+    const credentials = applyBrowserCookies(url, requestHeaders);
+
+    // The browser must generate the multipart boundary. Keeping an OpenAPI
+    // `multipart/form-data` header here would create an invalid request.
+    if (serializedBody instanceof FormData) {
+      for (const name of Object.keys(requestHeaders)) {
+        if (name.toLowerCase() === 'content-type') {
+          delete requestHeaders[name];
+        }
+      }
+    }
 
     const response = await fetch(url, {
       method: config.method,
-      headers: config.headers,
-      body:
-        canHaveBody && config.body !== undefined
-          ? serializeBody(config.body, config.headers)
-          : undefined,
+      headers: Object.keys(requestHeaders).length > 0 ? requestHeaders : undefined,
+      body: serializedBody,
+      credentials,
       signal: combinedSignal,
     });
 
@@ -188,10 +202,81 @@ function serializeBody(body: unknown, headers?: Record<string, string>): BodyIni
 
   const contentType = getHeader(headers, 'Content-Type');
 
+  if (contentType.includes('multipart/form-data')) {
+    return createFormData(body);
+  }
+
   if (contentType.includes('application/x-www-form-urlencoded')) {
     return new URLSearchParams(body as Record<string, string>).toString();
   }
 
   // Default to JSON
   return JSON.stringify(body);
+}
+
+function createFormData(body: unknown): FormData {
+  const formData = new FormData();
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    formData.append('value', serializeFormDataValue(body));
+    return formData;
+  }
+
+  for (const [name, value] of Object.entries(body)) {
+    if (value === undefined || value === null) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        appendFormDataValue(formData, name, item);
+      }
+    } else {
+      appendFormDataValue(formData, name, value);
+    }
+  }
+  return formData;
+}
+
+function appendFormDataValue(formData: FormData, name: string, value: unknown): void {
+  if (value instanceof Blob) {
+    formData.append(name, value);
+  } else {
+    formData.append(name, serializeFormDataValue(value));
+  }
+}
+
+function serializeFormDataValue(value: unknown): string {
+  return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+}
+
+/**
+ * Browsers forbid setting the Cookie request header. For same-origin requests,
+ * apply explicitly entered OpenAPI cookie parameters to the browser cookie jar
+ * and let Fetch attach them. Cross-origin cookie injection is not possible
+ * without a proxy and must fail loudly rather than silently dropping values.
+ */
+function applyBrowserCookies(
+  requestUrl: string,
+  headers: Record<string, string>,
+): RequestCredentials | undefined {
+  const cookieHeaderName = Object.keys(headers).find((name) => name.toLowerCase() === 'cookie');
+  if (!cookieHeaderName || typeof window === 'undefined' || typeof document === 'undefined') {
+    return undefined;
+  }
+
+  const target = new URL(requestUrl, window.location.origin);
+  if (target.origin !== window.location.origin) {
+    throw new Error(
+      'Browser security prevents setting cookies for a cross-origin API. Use a same-origin proxy or configure the cookie on the API domain.',
+    );
+  }
+
+  const cookieHeader = headers[cookieHeaderName];
+  for (const cookie of cookieHeader.split(';')) {
+    const trimmed = cookie.trim();
+    if (trimmed) {
+      document.cookie = `${trimmed}; Path=/; SameSite=Lax`;
+    }
+  }
+  delete headers[cookieHeaderName];
+  return 'same-origin';
 }
