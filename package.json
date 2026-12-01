@@ -27,11 +27,11 @@
   "overrides": {
     "@babel/core": "7.29.7",
     "browserslist": "4.28.8",
-    "dompurify": "3.4.14",
+    "dompurify": "3.5.0",
     "fast-uri": "3.1.5",
     "nanoid": "3.3.18",
     "picomatch": "4.0.5",
-    "postcss": "8.5.26",
+    "postcss": "8.5.34",
     "rollup": "4.63.1",
     "vite": "8.2.2",
     "vitefu": "1.1.3"
@@ -48,7 +48,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
-    "lefthook": "2.0.13",
-    "typescript": "^5.7.2"
+    "lefthook": "2.2.4",
+    "typescript": "^5.9.3"
   }
 }

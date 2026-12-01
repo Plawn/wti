@@ -44,15 +44,15 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@scalar/openapi-validator": "0.1.0",
+    "@scalar/openapi-validator": "0.1.29",
     "ajv": "8.20.0",
     "glass-ui-solid": "0.8.0",
     "openapi-types": "12.1.3",
-    "yaml": "2.9.0"
+    "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@types/bun": "^1.1.14",
-    "typescript": "^5.7.2"
+    "@types/bun": "^1.4.5",
+    "typescript": "^5.9.3"
   },
   "files": ["dist", "src"]
 }
