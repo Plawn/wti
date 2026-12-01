@@ -8,8 +8,7 @@ import type {
 } from '@wti/core';
 import { loadGraphqlSpec, loadGrpcSpec, parseOpenApi } from '@wti/core';
 import type Fuse from 'fuse.js';
-import { createMemo } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import { createMemo, createStore } from 'solid-js';
 import { createOperationSearch, searchOperations } from '../utils/search';
 import { clearUrlParams, updateUrlWithParams } from '../utils/url';
 
@@ -57,9 +56,37 @@ function getDefaultServerVariables(server: Server | null): Record<string, string
   return defaults;
 }
 
+/**
+ * Collect every tag of a spec: declared tags plus implicit tags used by operations
+ */
+function getAllTags(spec: ApiSpec): Set<string> {
+  const allTags = new Set<string>();
+  for (const tag of spec.tags) {
+    allTags.add(tag.name);
+  }
+  for (const op of spec.operations) {
+    for (const tag of op.tags) {
+      allTags.add(tag);
+    }
+  }
+  return allTags;
+}
+
 export function createSpecStore() {
-  const [state, setState] = createStore<SpecState>(initialState);
+  const [state, setState] = createStore<SpecState>({
+    ...initialState,
+    serverVariables: {},
+    expandedTags: new Set<string>(),
+  });
   let loadGeneration = 0;
+
+  // Note: store reads only reflect writes after the next flush, so actions must not read
+  // back values they just wrote.
+  const update = (partial: Partial<SpecState>) => {
+    setState((s) => {
+      Object.assign(s, partial);
+    });
+  };
 
   // Memoized Fuse.js instance - shared across all components using this store
   const fuse = createMemo(() => {
@@ -72,7 +99,7 @@ export function createSpecStore() {
   const actions = {
     setSpec(spec: ApiSpec) {
       const firstServer = spec.servers[0] || null;
-      setState({
+      update({
         spec,
         loading: false,
         error: null,
@@ -80,27 +107,26 @@ export function createSpecStore() {
         selectedServer: firstServer,
         serverVariables: getDefaultServerVariables(firstServer),
         searchQuery: '',
-        expandedTags: new Set(),
+        // Expand all tags by default
+        expandedTags: getAllTags(spec),
         grpcMetadata: null,
       });
-      // Expand all tags by default
-      actions.expandAllTags();
     },
 
     setLoading(loading: boolean) {
-      setState({ loading });
+      update({ loading });
     },
 
     setError(error: string) {
-      setState({ error, loading: false });
+      update({ error, loading: false });
     },
 
     clearError() {
-      setState({ error: null });
+      update({ error: null });
     },
 
     selectOperation(operation: Operation | null) {
-      setState({ selectedOperation: operation });
+      update({ selectedOperation: operation });
       // Sync URL with selected operation
       if (operation) {
         const serverIndex =
@@ -127,7 +153,7 @@ export function createSpecStore() {
     },
 
     selectServer(server: Server) {
-      setState({
+      update({
         selectedServer: server,
         serverVariables: getDefaultServerVariables(server),
       });
@@ -142,7 +168,9 @@ export function createSpecStore() {
      * Set a server variable value
      */
     setServerVariable(name: string, value: string) {
-      setState('serverVariables', name, value);
+      setState((s) => {
+        s.serverVariables[name] = value;
+      });
     },
 
     /**
@@ -158,7 +186,7 @@ export function createSpecStore() {
     },
 
     setSearchQuery(query: string) {
-      setState({ searchQuery: query });
+      update({ searchQuery: query });
     },
 
     toggleTag(tag: string) {
@@ -168,33 +196,22 @@ export function createSpecStore() {
       } else {
         newSet.add(tag);
       }
-      setState({ expandedTags: newSet });
+      update({ expandedTags: newSet });
     },
 
     expandAllTags() {
       if (state.spec) {
-        const allTags = new Set<string>();
-        // Add defined tags
-        for (const tag of state.spec.tags) {
-          allTags.add(tag.name);
-        }
-        // Add implicit tags from operations
-        for (const op of state.spec.operations) {
-          for (const tag of op.tags) {
-            allTags.add(tag);
-          }
-        }
-        setState({ expandedTags: allTags });
+        update({ expandedTags: getAllTags(state.spec) });
       }
     },
 
     collapseAllTags() {
-      setState({ expandedTags: new Set() });
+      update({ expandedTags: new Set() });
     },
 
     async loadSpec(input: SpecInput) {
       const generation = ++loadGeneration;
-      setState({ loading: true, error: null });
+      update({ loading: true, error: null });
       try {
         if (input.type === 'openapi') {
           const result = await parseOpenApi(input);
@@ -208,7 +225,7 @@ export function createSpecStore() {
             return;
           }
           actions.setSpec(result.spec);
-          setState({
+          update({
             grpcMetadata: {
               messageTypes: result.messageTypes,
               enumTypes: result.enumTypes,
@@ -227,7 +244,7 @@ export function createSpecStore() {
         if (generation !== loadGeneration) {
           return;
         }
-        setState({
+        update({
           error: err instanceof Error ? err.message : 'Failed to load spec',
           loading: false,
         });

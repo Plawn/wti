@@ -55,7 +55,7 @@ export const OperationPanel: Component<OperationPanelProps> = (props) => {
   // Use the form hook
   const form = useOperationForm({
     operation: () => props.operation,
-    initialValues: props.initialValues,
+    initialValues: () => props.initialValues,
     onInitialValuesConsumed: props.onInitialValuesConsumed,
   });
 

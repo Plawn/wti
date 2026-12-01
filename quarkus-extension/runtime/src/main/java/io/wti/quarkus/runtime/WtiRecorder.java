@@ -3,6 +3,7 @@ package io.wti.quarkus.runtime;
 import io.quarkus.runtime.annotations.Recorder;
 import io.vertx.core.Handler;
 import io.vertx.core.http.HttpHeaders;
+import io.vertx.core.net.HostAndPort;
 import io.vertx.ext.web.RoutingContext;
 
 /**
@@ -51,7 +52,11 @@ public class WtiRecorder {
 
     private String getBaseUrl(RoutingContext event) {
         String scheme = event.request().scheme();
-        String host = event.request().host();
+        // HttpServerRequest.host() was removed in Vert.x 5; authority() exists since Vert.x 4.5.
+        HostAndPort authority = event.request().authority();
+        String host = authority == null
+                ? null
+                : authority.port() >= 0 ? authority.host() + ":" + authority.port() : authority.host();
         String path = event.request().path();
         return scheme + "://" + host + path;
     }

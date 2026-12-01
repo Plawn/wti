@@ -42,7 +42,9 @@ export const AuthPanel: Component<AuthPanelProps> = (props) => {
     return Array.from(types);
   };
 
-  const [activeTab, setActiveTab] = createSignal<AuthTab>(availableAuthTypes()[0] || 'apiKey');
+  const [activeTab, setActiveTab] = createSignal<AuthTab>(
+    () => availableAuthTypes()[0] || 'apiKey',
+  );
   const [expanded, setExpanded] = createSignal(false);
 
   // Check if any auth is configured

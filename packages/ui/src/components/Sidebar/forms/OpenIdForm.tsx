@@ -6,7 +6,7 @@ import {
   createEffect,
   createSignal,
   onCleanup,
-  onMount,
+  onSettled,
 } from 'solid-js';
 import { type OidcDiscovery, getOidcDiscovery } from '../../../auth/oidc';
 import { useAuthConfig } from '../../../hooks';
@@ -84,7 +84,7 @@ export const OpenIdForm: Component<OpenIdFormProps> = (props) => {
   const openIdConnectUrl = () => getOpenIdConnectUrl(props.securitySchemes);
 
   // Initialize form from existing config or swagger on mount
-  onMount(async () => {
+  const initForm = async () => {
     const config = existingConfig();
 
     // Priority 1: Use existing persisted config
@@ -136,6 +136,9 @@ export const OpenIdForm: Component<OpenIdFormProps> = (props) => {
         setIsLoadingDiscovery(false);
       }
     }
+  };
+  onSettled(() => {
+    void initForm();
   });
 
   // Timer signal to force periodic re-render of expiration countdown
@@ -144,23 +147,25 @@ export const OpenIdForm: Component<OpenIdFormProps> = (props) => {
   onCleanup(() => clearInterval(timer));
 
   // Auto-refresh tokens when they're about to expire (60 seconds buffer)
-  createEffect(() => {
-    const config = existingConfig();
-    const currentTime = now();
+  createEffect(
+    () => {
+      const config = existingConfig();
+      // Only auto-refresh if we have tokens, a refresh token, and an expiration time
+      if (!config?.accessToken || !config?.refreshToken || !config?.expiresAt || isRefreshing()) {
+        return null;
+      }
+      return config.expiresAt - now();
+    },
+    (timeUntilExpiry) => {
+      // Check if token is expiring within 60 seconds or already expired
+      const shouldRefresh =
+        timeUntilExpiry !== null &&
+        timeUntilExpiry <= 60_000 &&
+        !props.authStore.actions.isRefreshInCooldown();
 
-    // Only auto-refresh if we have tokens, a refresh token, and an expiration time
-    if (!config?.accessToken || !config?.refreshToken || !config?.expiresAt) {
-      return;
-    }
-
-    // Check if token is expiring within 60 seconds or already expired
-    const timeUntilExpiry = config.expiresAt - currentTime;
-    const shouldRefresh =
-      timeUntilExpiry <= 60_000 &&
-      !isRefreshing() &&
-      !props.authStore.actions.isRefreshInCooldown();
-
-    if (shouldRefresh) {
+      if (!shouldRefresh) {
+        return;
+      }
       // Trigger auto-refresh
       setIsRefreshing(true);
       props.authStore.actions
@@ -178,8 +183,8 @@ export const OpenIdForm: Component<OpenIdFormProps> = (props) => {
         .finally(() => {
           setIsRefreshing(false);
         });
-    }
-  });
+    },
+  );
 
   const hasTokens = () => {
     const config = existingConfig();

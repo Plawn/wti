@@ -12,14 +12,14 @@ interface ParameterInputProps {
 export const ParameterInput: Component<ParameterInputProps> = (props) => {
   const { t } = useI18n();
 
-  const locationConfig: Record<string, { label: string; color: string }> = {
+  const locationConfig = createMemo<Record<string, { label: string; color: string }>>(() => ({
     path: { label: t('operations.path'), color: 'text-violet-700 dark:text-violet-400' },
     query: { label: t('operations.query'), color: 'text-blue-700 dark:text-blue-400' },
     header: { label: t('operations.headers'), color: 'text-amber-700 dark:text-amber-400' },
     cookie: { label: t('operations.cookie'), color: 'text-surface-700 dark:text-surface-400' },
-  };
+  }));
 
-  const config = () => locationConfig[props.param.in] || locationConfig.cookie;
+  const config = () => locationConfig()[props.param.in] || locationConfig().cookie;
   const schemaType = () => props.param.schema.type || 'string';
   const hasEnum = () => props.param.schema.enum && props.param.schema.enum.length > 0;
 

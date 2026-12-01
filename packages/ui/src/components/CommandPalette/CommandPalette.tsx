@@ -1,3 +1,4 @@
+import { Portal } from '@solidjs/web';
 import type { Operation } from '@wti/core';
 import {
   type Component,
@@ -6,10 +7,8 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
-  onMount,
+  onSettled,
 } from 'solid-js';
-import { Portal } from 'solid-js/web';
 import { useIsDark } from '../../hooks/useIsDark';
 import { useI18n } from '../../i18n';
 import { getLocalStorageItem, setLocalStorageItem } from '../../storage';
@@ -85,12 +84,12 @@ export const CommandPalette: Component<CommandPaletteProps> = (props) => {
   };
 
   // Expose handle via ref callback
-  onMount(() => {
+  onSettled(() => {
     props.ref?.(handle);
   });
 
   // Global keyboard shortcut
-  onMount(() => {
+  onSettled(() => {
     if (props.disableShortcut) {
       return;
     }
@@ -106,7 +105,7 @@ export const CommandPalette: Component<CommandPaletteProps> = (props) => {
     };
 
     window.addEventListener('keydown', handleGlobalKeyDown);
-    onCleanup(() => window.removeEventListener('keydown', handleGlobalKeyDown));
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   });
 
   // Build a map for quick operation lookup
@@ -171,14 +170,13 @@ export const CommandPalette: Component<CommandPaletteProps> = (props) => {
   });
 
   // Reset selection when results change
-  createEffect(() => {
-    searchResults();
+  createEffect(searchResults, () => {
     setSelectedIndex(0);
   });
 
   // Focus input and reset state when opened
-  createEffect(() => {
-    if (isOpen()) {
+  createEffect(isOpen, (open) => {
+    if (open) {
       setQuery('');
       setSelectedIndex(0);
       setMouseEnabled(false); // Disable mouse selection until actual movement
@@ -191,13 +189,15 @@ export const CommandPalette: Component<CommandPaletteProps> = (props) => {
   });
 
   // Scroll selected item into view
-  createEffect(() => {
-    const index = selectedIndex();
-    if (listRef && isOpen()) {
-      const item = listRef.children[index] as HTMLElement | undefined;
-      item?.scrollIntoView({ block: 'nearest' });
-    }
-  });
+  createEffect(
+    () => (isOpen() ? selectedIndex() : -1),
+    (index) => {
+      if (listRef && index >= 0) {
+        const item = listRef.children[index] as HTMLElement | undefined;
+        item?.scrollIntoView({ block: 'nearest' });
+      }
+    },
+  );
 
   const handleClose = () => setIsOpen(false);
 
@@ -296,14 +296,14 @@ export const CommandPalette: Component<CommandPaletteProps> = (props) => {
                   </div>
                 }
               >
-                <For each={searchResults()}>
+                <For each={searchResults()} keyed={(result) => result.operation.id}>
                   {(result, index) => (
                     <CommandPaletteItem
-                      operation={result.operation}
+                      operation={result().operation}
                       selected={index() === selectedIndex()}
-                      matches={result.matches}
-                      isRecent={result.isRecent}
-                      onClick={() => handleSelect(result)}
+                      matches={result().matches}
+                      isRecent={result().isRecent}
+                      onClick={() => handleSelect(result())}
                       onMouseEnter={() => mouseEnabled() && setSelectedIndex(index())}
                     />
                   )}

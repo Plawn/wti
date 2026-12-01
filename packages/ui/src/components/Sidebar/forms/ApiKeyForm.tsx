@@ -29,7 +29,9 @@ export const ApiKeyForm: Component<ApiKeyFormProps> = (props) => {
     return schemes;
   };
 
-  const [selectedScheme, setSelectedScheme] = createSignal(apiKeySchemes()[0]?.name || 'X-API-Key');
+  const [selectedScheme, setSelectedScheme] = createSignal(
+    () => apiKeySchemes()[0]?.name || 'X-API-Key',
+  );
   const [apiKeyValue, setApiKeyValue] = createSignal('');
 
   const handleAuthorize = () => {

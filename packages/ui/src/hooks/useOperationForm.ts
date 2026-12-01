@@ -5,13 +5,13 @@ import {
   validateParameterValue,
   validateSchema,
 } from '@wti/core';
-import { type Accessor, createMemo, createSignal } from 'solid-js';
+import { type Accessor, createMemo, createSignal, onSettled, untrack } from 'solid-js';
 import { generateSchemaExample } from '../components/Operation/schemaUtils';
 import { parseJson } from '../utils';
 
 export interface UseOperationFormOptions {
   operation: Accessor<Operation>;
-  initialValues?: RequestValues;
+  initialValues?: Accessor<RequestValues | undefined>;
   onInitialValuesConsumed?: () => void;
 }
 
@@ -57,17 +57,88 @@ export interface UseOperationFormReturn {
   switchToFormMode: () => void;
 }
 
+interface InitialFormState {
+  path: Record<string, string>;
+  query: Record<string, string>;
+  headers: Record<string, string>;
+  cookies: Record<string, string>;
+  body: string;
+  bodyFormData: Record<string, unknown>;
+  fromReplay: boolean;
+}
+
+/** Form state from replay values when given, otherwise from the operation's defaults. */
+function getInitialFormState(op: Operation, replayValues?: RequestValues): InitialFormState {
+  if (replayValues) {
+    const state: InitialFormState = {
+      path: replayValues.path ?? {},
+      query: replayValues.query ?? {},
+      headers: replayValues.headers ?? {},
+      cookies: replayValues.cookies ?? {},
+      body: '',
+      bodyFormData: {},
+      fromReplay: true,
+    };
+    const bodyData = replayValues.body;
+    if (typeof bodyData === 'object' && bodyData !== null) {
+      state.body = JSON.stringify(bodyData, null, 2);
+      state.bodyFormData = bodyData as Record<string, unknown>;
+    } else if (typeof bodyData === 'string') {
+      state.body = bodyData;
+    }
+    return state;
+  }
+
+  const defaults = getDefaultValues(op);
+  const state: InitialFormState = {
+    path: defaults.path ?? {},
+    query: defaults.query ?? {},
+    headers: defaults.headers ?? {},
+    cookies: defaults.cookies ?? {},
+    body: '',
+    bodyFormData: {},
+    fromReplay: false,
+  };
+
+  const ct = getPreferredContentType(op);
+  const mediaType = ct ? op.requestBody?.content[ct] : undefined;
+  let exampleData: unknown = null;
+  if (mediaType?.example) {
+    exampleData = mediaType.example;
+  } else if (mediaType?.schema) {
+    exampleData = generateSchemaExample(mediaType.schema);
+  }
+  if (exampleData) {
+    state.body = JSON.stringify(exampleData, null, 2);
+    if (typeof exampleData === 'object') {
+      state.bodyFormData = exampleData as Record<string, unknown>;
+    }
+  }
+  return state;
+}
+
 export function useOperationForm(options: UseOperationFormOptions): UseOperationFormReturn {
   const { operation, initialValues, onInitialValuesConsumed } = options;
 
+  // Seeded once per mount (the panel is keyed on the selected operation): later changes, such as
+  // the replay values being cleared once consumed, must not reset what the user has typed.
+  const initial = untrack(() => getInitialFormState(operation(), initialValues?.()));
+
   // Form state signals
-  const [pathParams, setPathParams] = createSignal<Record<string, string>>({});
-  const [queryParams, setQueryParams] = createSignal<Record<string, string>>({});
-  const [headerParams, setHeaderParams] = createSignal<Record<string, string>>({});
-  const [cookieParams, setCookieParams] = createSignal<Record<string, string>>({});
-  const [body, setBody] = createSignal<string>('');
+  const [pathParams, setPathParams] = createSignal<Record<string, string>>(initial.path);
+  const [queryParams, setQueryParams] = createSignal<Record<string, string>>(initial.query);
+  const [headerParams, setHeaderParams] = createSignal<Record<string, string>>(initial.headers);
+  const [cookieParams, setCookieParams] = createSignal<Record<string, string>>(initial.cookies);
+  const [body, setBody] = createSignal<string>(initial.body);
   const [bodyMode, setBodyMode] = createSignal<'json' | 'form'>('form');
-  const [bodyFormData, setBodyFormData] = createSignal<Record<string, unknown>>({});
+  const [bodyFormData, setBodyFormData] = createSignal<Record<string, unknown>>(
+    initial.bodyFormData,
+  );
+
+  if (initial.fromReplay) {
+    // Notifying the parent writes its state, which is not allowed during render.
+    onSettled(() => onInitialValuesConsumed?.());
+  }
 
   // Computed values
   const contentType = createMemo(() => getPreferredContentType(operation()));
@@ -196,76 +267,6 @@ export function useOperationForm(options: UseOperationFormOptions): UseOperation
     }
     setBodyMode('form');
   };
-
-  // Initialize with replay values or defaults
-  const initDefaults = (replayValues?: RequestValues) => {
-    const op = operation();
-
-    if (replayValues) {
-      if (replayValues.path) {
-        setPathParams(replayValues.path);
-      }
-      if (replayValues.query) {
-        setQueryParams(replayValues.query);
-      }
-      if (replayValues.headers) {
-        setHeaderParams(replayValues.headers);
-      }
-      if (replayValues.cookies) {
-        setCookieParams(replayValues.cookies);
-      }
-      if (replayValues.body !== undefined) {
-        const bodyData = replayValues.body;
-        if (typeof bodyData === 'object' && bodyData !== null) {
-          setBody(JSON.stringify(bodyData, null, 2));
-          setBodyFormData(bodyData as Record<string, unknown>);
-        } else if (typeof bodyData === 'string') {
-          setBody(bodyData);
-        }
-      }
-      return;
-    }
-
-    // Use schema defaults
-    const defaults = getDefaultValues(op);
-    if (defaults.path) {
-      setPathParams(defaults.path);
-    }
-    if (defaults.query) {
-      setQueryParams(defaults.query);
-    }
-    if (defaults.headers) {
-      setHeaderParams(defaults.headers);
-    }
-    if (defaults.cookies) {
-      setCookieParams(defaults.cookies);
-    }
-
-    const ct = contentType();
-    if (hasRequestBody() && ct) {
-      const mediaType = op.requestBody?.content[ct];
-      let exampleData: unknown = null;
-
-      if (mediaType?.example) {
-        exampleData = mediaType.example;
-      } else if (mediaType?.schema) {
-        exampleData = generateSchemaExample(mediaType.schema);
-      }
-
-      if (exampleData) {
-        setBody(JSON.stringify(exampleData, null, 2));
-        if (typeof exampleData === 'object' && exampleData !== null) {
-          setBodyFormData(exampleData as Record<string, unknown>);
-        }
-      }
-    }
-  };
-
-  // Initialize on creation
-  initDefaults(initialValues);
-  if (initialValues) {
-    onInitialValuesConsumed?.();
-  }
 
   return {
     // State accessors

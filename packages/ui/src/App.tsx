@@ -1,5 +1,5 @@
 import type { Operation, RequestValues, SpecInput } from '@wti/core';
-import { Show, createEffect, createSignal, onMount } from 'solid-js';
+import { Show, createEffect, createSignal, onSettled } from 'solid-js';
 // import './styles/global.css';
 // import 'glass-ui-solid/styles.css'
 import { CommandPalette } from './components/CommandPalette';
@@ -66,23 +66,32 @@ function WTIContent(props: {
   const themeClass = () => (theme() === 'dark' ? 'dark' : '');
 
   // Initialize stores
-  onMount(async () => {
-    await Promise.all([authStore.actions.init(), historyStore.actions.init()]);
-    if (authStore.actions.hasPendingOidcCallback()) {
-      await authStore.actions.handleOpenIdCallback();
-    }
+  onSettled(() => {
+    void (async () => {
+      await Promise.all([authStore.actions.init(), historyStore.actions.init()]);
+      if (authStore.actions.hasPendingOidcCallback()) {
+        await authStore.actions.handleOpenIdCallback();
+      }
+    })();
   });
 
   // Load spec from props
-  createEffect(() => {
-    if (props.spec) {
-      store.actions.loadSpec(props.spec);
-    }
-  });
+  createEffect(
+    () => props.spec,
+    (spec) => {
+      if (spec) {
+        store.actions.loadSpec(spec);
+      }
+    },
+  );
 
   // Handle URL deep linking
-  createEffect(() => {
-    if (store.state.spec && !store.state.selectedOperation) {
+  createEffect(
+    () => store.state.spec !== null && !store.state.selectedOperation,
+    (shouldRestore) => {
+      if (!shouldRestore) {
+        return;
+      }
       const { operationId, serverIndex } = getParamsFromUrl();
       if (operationId) {
         if (serverIndex !== undefined) {
@@ -90,8 +99,8 @@ function WTIContent(props: {
         }
         store.actions.selectOperationById(operationId);
       }
-    }
-  });
+    },
+  );
 
   const handleReplay = (entry: HistoryEntry) => {
     const operation = store.state.spec?.operations.find(

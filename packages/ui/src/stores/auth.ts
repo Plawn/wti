@@ -6,8 +6,7 @@ import type {
   OAuth2Auth,
   OpenIdAuth,
 } from '@wti/core';
-import { createSignal } from 'solid-js';
-import { createStore, unwrap } from 'solid-js/store';
+import { createSignal, createStore, snapshot } from 'solid-js';
 import {
   type OidcPkceState,
   buildAuthorizationUrl,
@@ -71,18 +70,31 @@ export function getPersistedAuthState(state: AuthStoreState): AuthStoreState {
 }
 
 export function createAuthStore() {
-  const [state, setState] = createStore<AuthStoreState>(initialState);
+  const [state, setState] = createStore<AuthStoreState>({ ...initialState, configs: {} });
   const [loading, setLoading] = createSignal(false);
   const [initialized, setInitialized] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [lastFailedRefresh, setLastFailedRefresh] = createSignal<number | null>(null);
 
+  // snapshot() sees pending writes, so persist() can run right after an update.
+  const update = (fn: (draft: AuthStoreState) => void) => {
+    setState(fn);
+  };
+  const setConfig = (name: string, config: AuthConfig | undefined) =>
+    update((s) => {
+      s.configs[name] = config;
+    });
+  const setActive = (name: string | null) =>
+    update((s) => {
+      s.activeScheme = name;
+    });
+
   /**
    * Save auth state to IndexedDB
    */
   const persist = async () => {
-    // Use unwrap to get plain object from SolidJS store proxy (required for IndexedDB serialization)
-    const rawState = unwrap(state);
+    // Use snapshot to get a plain object from the store proxy (required for IndexedDB serialization)
+    const rawState = snapshot(state);
     await storage.set(STORAGE_STORE, STORAGE_KEY, getPersistedAuthState(rawState));
   };
 
@@ -103,7 +115,10 @@ export function createAuthStore() {
             configs: stored.configs || {},
             activeScheme: stored.activeScheme || null,
           });
-          setState(sanitized);
+          update((s) => {
+            s.configs = sanitized.configs;
+            s.activeScheme = sanitized.activeScheme;
+          });
           // Overwrite legacy records that may still contain credentials.
           await storage.set(STORAGE_STORE, STORAGE_KEY, sanitized);
         }
@@ -168,8 +183,8 @@ export function createAuthStore() {
         in: location,
         value,
       };
-      setState('configs', name, config);
-      setState('activeScheme', name);
+      setConfig(name, config);
+      setActive(name);
       await persist();
     },
 
@@ -183,8 +198,8 @@ export function createAuthStore() {
         scheme,
       };
       const name = 'bearer';
-      setState('configs', name, config);
-      setState('activeScheme', name);
+      setConfig(name, config);
+      setActive(name);
       await persist();
     },
 
@@ -198,8 +213,8 @@ export function createAuthStore() {
         password,
       };
       const name = 'basic';
-      setState('configs', name, config);
-      setState('activeScheme', name);
+      setConfig(name, config);
+      setActive(name);
       await persist();
     },
 
@@ -224,8 +239,8 @@ export function createAuthStore() {
         scopes: options?.scopes,
       };
       const name = 'oauth2';
-      setState('configs', name, config);
-      setState('activeScheme', name);
+      setConfig(name, config);
+      setActive(name);
       await persist();
     },
 
@@ -258,8 +273,8 @@ export function createAuthStore() {
         tokenType: options?.tokenType || 'Bearer',
       };
       const name = 'openid';
-      setState('configs', name, config);
-      setState('activeScheme', name);
+      setConfig(name, config);
+      setActive(name);
       await persist();
     },
 
@@ -271,7 +286,7 @@ export function createAuthStore() {
       const config = state.configs.openid as OpenIdAuth | undefined;
       if (config) {
         // Keep client config, clear only tokens
-        setState('configs', 'openid', {
+        setConfig('openid', {
           type: 'openid',
           issuerUrl: config.issuerUrl,
           clientId: config.clientId,
@@ -286,7 +301,7 @@ export function createAuthStore() {
         });
       }
       if (state.activeScheme === 'openid') {
-        setState('activeScheme', null);
+        setActive(null);
       }
       await persist();
     },
@@ -317,7 +332,7 @@ export function createAuthStore() {
         expiresAt: existingConfig?.expiresAt,
         tokenType: existingConfig?.tokenType,
       };
-      setState('configs', 'openid', config);
+      setConfig('openid', config);
       await persist();
     },
 
@@ -325,9 +340,9 @@ export function createAuthStore() {
      * Completely clear OpenID configuration including client details
      */
     async clearOpenIdConfigCompletely() {
-      setState('configs', 'openid', undefined);
+      setConfig('openid', undefined);
       if (state.activeScheme === 'openid') {
-        setState('activeScheme', null);
+        setActive(null);
       }
       await persist();
     },
@@ -337,15 +352,15 @@ export function createAuthStore() {
      */
     async clearAuth(schemeName?: string) {
       if (schemeName) {
-        setState('configs', schemeName, undefined);
+        setConfig(schemeName, undefined);
         if (state.activeScheme === schemeName) {
-          setState('activeScheme', null);
+          setActive(null);
         }
       } else {
         // Clear all auth
-        setState({
-          configs: {},
-          activeScheme: null,
+        update((s) => {
+          s.configs = {};
+          s.activeScheme = null;
         });
       }
       await persist();
@@ -355,7 +370,7 @@ export function createAuthStore() {
      * Set the active auth scheme
      */
     async setActiveScheme(schemeName: string | null) {
-      setState('activeScheme', schemeName);
+      setActive(schemeName);
       await persist();
     },
 
@@ -410,7 +425,7 @@ export function createAuthStore() {
         const newTokens = await refreshOpenIdTokens(config);
 
         // Update the store with new tokens
-        setState('configs', 'openid', {
+        setConfig('openid', {
           ...config,
           accessToken: newTokens.accessToken,
           refreshToken: newTokens.refreshToken,

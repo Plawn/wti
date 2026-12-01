@@ -7,8 +7,7 @@
 
 import type { AuthConfig, RequestConfig, RequestValues, ResponseData } from '@wti/core';
 import { type BaseHistoryEntry, HistoryManager, createIndexedDBStorage } from '@wti/history';
-import { createSignal, onCleanup } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import { createSignal, createStore, onCleanup } from 'solid-js';
 
 /**
  * WTI-specific history entry extending BaseHistoryEntry
@@ -207,14 +206,17 @@ export function createHistoryStore(options: CreateHistoryStoreOptions = {}): His
     validateEntry: validateHistoryEntry,
   });
 
-  // SolidJS reactive state
+  // SolidJS reactive state, seeded from the manager. Seeding (rather than writing from the
+  // immediate subscribe callback) matters: this store is created in a component body, where
+  // Solid 2 forbids reactive writes.
+  const initialState = manager.getState();
   const [state, setState] = createStore<HistoryState>({
-    entries: [],
+    entries: initialState.entries,
   });
 
-  const [loading, setLoading] = createSignal(false);
-  const [hasMore, setHasMore] = createSignal(true);
-  const [totalCount, setTotalCount] = createSignal(0);
+  const [loading, setLoading] = createSignal(initialState.loading);
+  const [hasMore, setHasMore] = createSignal(initialState.hasMore);
+  const [totalCount, setTotalCount] = createSignal(initialState.totalCount);
 
   const sanitizePersistedEntry = (entry: HistoryEntry): HistoryEntry => {
     const { id, timestamp, ...entryData } = entry;
@@ -267,13 +269,21 @@ export function createHistoryStore(options: CreateHistoryStoreOptions = {}): His
     }
   };
 
-  // Subscribe to manager state changes
+  // Subscribe to manager state changes. subscribe() invokes the callback synchronously with
+  // the current state, which is already reflected in the seeded values above.
+  let subscribed = false;
   const unsubscribe = manager.subscribe((managerState) => {
-    setState('entries', managerState.entries);
+    if (!subscribed) {
+      return;
+    }
+    setState((s) => {
+      s.entries = managerState.entries;
+    });
     setLoading(managerState.loading);
     setHasMore(managerState.hasMore);
     setTotalCount(managerState.totalCount);
   });
+  subscribed = true;
 
   // Cleanup subscription when component unmounts (if used in component context)
   if (typeof onCleanup === 'function') {

@@ -1,4 +1,5 @@
-import { type Accessor, type JSX, createContext, createSignal, useContext } from 'solid-js';
+import type { JSX } from '@solidjs/web';
+import { type Accessor, createContext, createSignal, useContext } from 'solid-js';
 import { getLocalStorageItem, setLocalStorageItem } from '../storage';
 import { en } from './en';
 import { fr } from './fr';
@@ -69,7 +70,8 @@ export interface I18nProviderProps {
 }
 
 export function I18nProvider(props: I18nProviderProps) {
-  const [locale, setLocaleSignal] = createSignal<Locale>(getInitialLocale(props.locale));
+  // Writable derived signal: follows the prop, and setLocale overrides it until the prop changes.
+  const [locale, setLocaleSignal] = createSignal<Locale>(() => getInitialLocale(props.locale));
 
   const setLocale = (newLocale: Locale) => {
     if (supportedLocales.includes(newLocale)) {
@@ -91,7 +93,7 @@ export function I18nProvider(props: I18nProviderProps) {
     supportedLocales,
   };
 
-  return <I18nContext.Provider value={value}>{props.children}</I18nContext.Provider>;
+  return <I18nContext value={value}>{props.children}</I18nContext>;
 }
 
 export function useI18n(): I18nContextValue {

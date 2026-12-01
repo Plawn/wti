@@ -31,18 +31,20 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@solidjs/web": "^2.0.4",
     "@wti/core": "workspace:*",
-    "glass-ui-solid": "0.6.2",
     "@wti/history": "workspace:*",
     "dompurify": "3.4.14",
     "fuse.js": "7.1.0",
+    "glass-ui-solid": "0.8.0",
     "idb": "8.0.3",
     "marked": "17.0.1",
     "prismjs": "1.30.0",
-    "solid-js": "^1.9.15",
+    "solid-js": "^2.0.4",
     "yaml": "2.9.0"
   },
   "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
     "@tailwindcss/postcss": "4.1.18",
     "@types/bun": "^1.1.14",
     "@types/dompurify": "3.2.0",
@@ -52,11 +54,11 @@
     "tailwindcss": "4.1.18",
     "typescript": "^5.7.2",
     "vite": "^8.2.2",
-    "vite-plugin-dts": "^5.0.0",
-    "vite-plugin-solid": "^2.11.14"
+    "vite-plugin-dts": "^5.0.0"
   },
   "peerDependencies": {
-    "solid-js": "^1.8.0"
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
   },
   "files": ["dist", "src"]
 }

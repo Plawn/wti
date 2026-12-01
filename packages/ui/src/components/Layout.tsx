@@ -1,6 +1,6 @@
 import type { RequestValues } from '@wti/core';
 import type { Component } from 'solid-js';
-import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { Show, createEffect, createSignal, onSettled } from 'solid-js';
 import type { AuthStore, HistoryStore, SpecStore } from '../stores';
 import { OperationPanel } from './Operation';
 import { Sidebar } from './Sidebar';
@@ -31,14 +31,17 @@ export const Layout: Component<LayoutProps> = (props) => {
   };
 
   // Close mobile menu when operation is selected
-  createEffect(() => {
-    if (props.store.state.selectedOperation) {
-      setMobileMenuOpen(false);
-    }
-  });
+  createEffect(
+    () => props.store.state.selectedOperation,
+    (operation) => {
+      if (operation) {
+        setMobileMenuOpen(false);
+      }
+    },
+  );
 
   // Track mobile/desktop state and close drawer when switching to desktop
-  onMount(() => {
+  onSettled(() => {
     const mediaQuery = window.matchMedia('(max-width: 47.9375rem)');
     const handleChange = (e: MediaQueryListEvent | MediaQueryList) => {
       setIsMobile(e.matches);
@@ -48,7 +51,7 @@ export const Layout: Component<LayoutProps> = (props) => {
     };
     handleChange(mediaQuery);
     mediaQuery.addEventListener('change', handleChange);
-    onCleanup(() => mediaQuery.removeEventListener('change', handleChange));
+    return () => mediaQuery.removeEventListener('change', handleChange);
   });
 
   const spec = () => props.store.state.spec;

@@ -1,11 +1,11 @@
+import type { JSX } from '@solidjs/web';
 import {
   type Accessor,
-  type JSX,
   type Setter,
   createContext,
   createEffect,
   createSignal,
-  onMount,
+  onSettled,
   useContext,
 } from 'solid-js';
 import { getLocalStorageItem, setLocalStorageItem } from '../storage';
@@ -49,14 +49,14 @@ function persistTheme(theme: Theme): void {
 }
 
 export function ThemeProvider(props: ThemeProviderProps) {
-  // Initialize with stored theme, then system preference, then prop, then default to light
-  const initialTheme = getStoredTheme() ?? props.initialTheme ?? getSystemTheme();
-  const [theme, setTheme] = createSignal<Theme>(initialTheme);
+  // Stored theme first, then the prop, then the system preference. Writable derived signal:
+  // setTheme/toggleTheme override it until the prop changes.
+  const [theme, setTheme] = createSignal<Theme>(
+    () => getStoredTheme() ?? props.initialTheme ?? getSystemTheme(),
+  );
 
   // Persist theme whenever it changes
-  createEffect(() => {
-    persistTheme(theme());
-  });
+  createEffect(theme, persistTheme);
 
   const toggleTheme = () => {
     const newTheme = theme() === 'dark' ? 'light' : 'dark';
@@ -64,7 +64,7 @@ export function ThemeProvider(props: ThemeProviderProps) {
   };
 
   // Listen for system theme changes
-  onMount(() => {
+  onSettled(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleChange = (e: MediaQueryListEvent) => {
       // Only update if user hasn't set a preference
@@ -76,11 +76,7 @@ export function ThemeProvider(props: ThemeProviderProps) {
     return () => mediaQuery.removeEventListener('change', handleChange);
   });
 
-  return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
-      {props.children}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext value={{ theme, setTheme, toggleTheme }}>{props.children}</ThemeContext>;
 }
 
 export function useTheme(): ThemeContextValue {

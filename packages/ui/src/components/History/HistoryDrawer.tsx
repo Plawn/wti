@@ -10,7 +10,7 @@
  */
 
 import type { Component } from 'solid-js';
-import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js';
 import { useI18n } from '../../i18n';
 import type { HistoryEntry, HistoryStore } from '../../stores';
 import { getStatusIndicatorColor, getStatusTextColor } from '../../utils';
@@ -40,15 +40,18 @@ export const HistoryDrawer: Component<HistoryDrawerProps> = (props) => {
   });
 
   // Reset selection when drawer opens
-  createEffect(() => {
-    if (props.open) {
-      setSelectedIndex(0);
-      setIsKeyboardNav(false);
-    }
-  });
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open) {
+        setSelectedIndex(0);
+        setIsKeyboardNav(false);
+      }
+    },
+  );
 
   // Global keyboard shortcut: Cmd/Ctrl+H to toggle
-  onMount(() => {
+  onSettled(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'h') {
         e.preventDefault();
@@ -60,7 +63,7 @@ export const HistoryDrawer: Component<HistoryDrawerProps> = (props) => {
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
-    onCleanup(() => window.removeEventListener('keydown', handleGlobalKeyDown));
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   });
 
   // Keyboard navigation when drawer is open
@@ -112,14 +115,16 @@ export const HistoryDrawer: Component<HistoryDrawerProps> = (props) => {
   };
 
   // Attach keyboard listener when drawer is open
-  createEffect(() => {
-    if (props.open) {
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) {
+        return;
+      }
       window.addEventListener('keydown', handleKeyDown);
-    } else {
-      window.removeEventListener('keydown', handleKeyDown);
-    }
-    onCleanup(() => window.removeEventListener('keydown', handleKeyDown));
-  });
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    },
+  );
 
   const scrollSelectedIntoView = () => {
     requestAnimationFrame(() => {
@@ -315,7 +320,7 @@ export const HistoryDrawer: Component<HistoryDrawerProps> = (props) => {
             <div class="divide-y divide-black/5 dark:divide-white/5">
               <For each={props.store.state.entries}>
                 {(entry, index) => {
-                  const methodStyle = getMethodStyle(entry.operationMethod);
+                  const methodStyle = () => getMethodStyle(entry.operationMethod);
                   const isSelected = () => isKeyboardNav() && selectedIndex() === index();
                   return (
                     <div
@@ -339,7 +344,7 @@ export const HistoryDrawer: Component<HistoryDrawerProps> = (props) => {
 
                         {/* Method badge */}
                         <span
-                          class={`${methodStyle.bg} text-white text-[0.625rem] font-bold uppercase w-12 py-1 rounded-md shadow-sm ${methodStyle.shadow} flex-shrink-0 text-center`}
+                          class={`${methodStyle().bg} text-white text-[0.625rem] font-bold uppercase w-12 py-1 rounded-md shadow-sm ${methodStyle().shadow} flex-shrink-0 text-center`}
                         >
                           {entry.operationMethod.toUpperCase()}
                         </span>

@@ -103,7 +103,9 @@ public class WtiProcessor {
             if (!openApiDocument.isDefaultDocument()) {
                 continue;
             }
-            var openApi = openApiDocument.getOpenApiDocument().get();
+            // getSmallRyeOpenAPI().model() is available on Quarkus 3.31+ and 4.x;
+            // getOpenApiDocument() was removed in Quarkus 4.
+            var openApi = openApiDocument.getSmallRyeOpenAPI().model();
             if (openApi.getInfo() != null) {
                 if (title == null && openApi.getInfo().getTitle() != null) {
                     title = openApi.getInfo().getTitle();

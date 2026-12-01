@@ -1,6 +1,6 @@
+import { render } from '@solidjs/web';
 import { type Locale, type SpecInput, type Theme, WTI } from '@wti/ui';
 import { For, createSignal } from 'solid-js';
-import { render } from 'solid-js/web';
 import './styles.css';
 
 // Example API specs for demonstration

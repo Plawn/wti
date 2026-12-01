@@ -29,12 +29,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@solidjs/web": "^2.0.4",
     "@wti/core": "workspace:*",
     "@wti/ui": "workspace:*",
-    "solid-js": "^1.9.15",
-    "solid-element": "^1.8.1"
+    "solid-js": "^2.0.4"
   },
   "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.1",
     "@tailwindcss/postcss": "4.1.18",
     "@types/bun": "^1.1.14",
     "autoprefixer": "10.4.23",
@@ -42,8 +43,7 @@
     "tailwindcss": "4.1.18",
     "typescript": "^5.7.2",
     "vite": "^8.2.2",
-    "vite-plugin-dts": "^5.0.0",
-    "vite-plugin-solid": "^2.11.14"
+    "vite-plugin-dts": "^5.0.0"
   },
   "files": ["dist"]
 }

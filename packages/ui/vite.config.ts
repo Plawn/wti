@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import solid from '@solidjs/vite-plugin';
 import { defineConfig } from 'vite';
 import dts from 'vite-plugin-dts';
-import solid from 'vite-plugin-solid';
 
 const pkg = JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf-8'));
 
@@ -24,12 +24,11 @@ export default defineConfig({
     },
     cssCodeSplit: false,
     rolldownOptions: {
-      external: ['solid-js', 'solid-js/web', 'solid-js/store', '@wti/core'],
+      external: ['solid-js', '@solidjs/web', '@wti/core'],
       output: {
         globals: {
           'solid-js': 'SolidJS',
-          'solid-js/web': 'SolidJSWeb',
-          'solid-js/store': 'SolidJSStore',
+          '@solidjs/web': 'SolidJSWeb',
         },
         assetFileNames: (assetInfo) => {
           if (assetInfo.name === 'style.css') {

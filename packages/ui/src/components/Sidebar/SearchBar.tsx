@@ -1,4 +1,4 @@
-import { type Component, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { type Component, Show, createSignal, onSettled } from 'solid-js';
 import { useI18n } from '../../i18n';
 
 interface SearchBarProps {
@@ -33,11 +33,9 @@ export const SearchBar: Component<SearchBarProps> = (props) => {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener('keydown', handleKeyDown);
-    onCleanup(() => {
-      window.removeEventListener('keydown', handleKeyDown);
-    });
+    return () => window.removeEventListener('keydown', handleKeyDown);
   });
 
   const handleClear = () => {

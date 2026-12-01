@@ -1,5 +1,6 @@
-import type { Component, JSX } from 'solid-js';
-import { Show, ErrorBoundary as SolidErrorBoundary } from 'solid-js';
+import type { JSX } from '@solidjs/web';
+import type { Component } from 'solid-js';
+import { Errored, Show } from 'solid-js';
 
 export const LoadingScreen: Component = () => {
   return (
@@ -172,7 +173,7 @@ interface AppErrorBoundaryProps {
  */
 export const AppErrorBoundary: Component<AppErrorBoundaryProps> = (props) => {
   return (
-    <SolidErrorBoundary
+    <Errored
       fallback={(err, reset) => (
         <div class="flex items-center justify-center h-screen p-6">
           <div class="glass-card rounded-3xl p-8 max-w-lg border-red-200/30 dark:border-red-800/20">
@@ -198,11 +199,14 @@ export const AppErrorBoundary: Component<AppErrorBoundaryProps> = (props) => {
                   Something went wrong
                 </h3>
                 <p class="text-surface-600 dark:text-surface-400 mt-2 leading-relaxed font-mono text-xs">
-                  {err instanceof Error ? err.message : String(err)}
+                  {(() => {
+                    const error = err();
+                    return error instanceof Error ? error.message : String(error);
+                  })()}
                 </p>
                 <button
                   type="button"
-                  onClick={reset}
+                  onClick={() => reset()}
                   class="mt-4 px-4 py-2 text-sm font-medium rounded-xl glass-button text-surface-700 dark:text-surface-200 hover:bg-surface-100 dark:hover:bg-surface-800 transition-colors"
                 >
                   Try again
@@ -214,6 +218,6 @@ export const AppErrorBoundary: Component<AppErrorBoundaryProps> = (props) => {
       )}
     >
       {props.children}
-    </SolidErrorBoundary>
+    </Errored>
   );
 };

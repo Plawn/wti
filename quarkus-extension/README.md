@@ -4,8 +4,8 @@ Quarkus extension for WTI (What The Interface) - A modern API documentation UI.
 
 ## Requirements
 
-- **Quarkus**: 3.2.0 or later (tested with 3.8.x, 3.15.x, 3.30.x)
-- **Java**: 17 or later
+- **Quarkus**: 3.31.0 or later, including 4.x (built against 4.0.1, tested with 3.33.x and 4.0.x)
+- **Java**: 17 or later on Quarkus 3.x, 21 or later on Quarkus 4.x (a Quarkus 4 requirement)
 
 ## Building
 
@@ -44,9 +44,9 @@ Add the dependency to your Quarkus project:
 
 ```xml
 <dependency>
-    <groupId>io.wti</groupId>
+    <groupId>io.github.plawn</groupId>
     <artifactId>quarkus-wti</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
